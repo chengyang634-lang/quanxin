@@ -48,7 +48,7 @@ model Post {
   updatedAt DateTime @updatedAt
 
   @@index([authorId])
-  @@index([createdAt])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
 }
 
 model Comment {
@@ -101,7 +101,7 @@ model Notification {
   comment   Comment? @relation(fields: [commentId], references: [id], onDelete: Cascade)
 
   readAt    DateTime?
-  createdAt DateTime  @default(now())
+  createdAt DateTime @default(now())
 
   @@index([recipientId, createdAt])
   @@index([actorId])

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/auth/cubit/auth_session_cubit.dart';
+import '../features/auth/cubit/auth_session_state.dart';
 import '../features/auth/data/auth_repository.dart';
 import '../features/comments/data/comment_repository.dart';
 import '../features/likes/data/like_repository.dart';
@@ -15,7 +18,8 @@ class App extends StatelessWidget {
     required PostRepository postRepository,
     required CommentRepository commentRepository,
     required LikeRepository likeRepository,
-    required NotificationRepository notificationRepository,
+    required NotificationRepository
+        notificationRepository,
   }) : _router = createAppRouter(
           authRepository:
               authRepository,
@@ -33,10 +37,26 @@ class App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp.router(
-      debugShowCheckedModeBanner:
-          false,
-      routerConfig: _router,
+    return BlocListener<
+        AuthSessionCubit,
+        AuthSessionState>(
+      listenWhen:
+          (previous, current) {
+        return previous.status !=
+                AuthSessionStatus
+                    .unauthenticated &&
+            current.status ==
+                AuthSessionStatus
+                    .unauthenticated;
+      },
+      listener: (context, state) {
+        _router.go('/sign-in');
+      },
+      child: MaterialApp.router(
+        debugShowCheckedModeBanner:
+            false,
+        routerConfig: _router,
+      ),
     );
   }
 }

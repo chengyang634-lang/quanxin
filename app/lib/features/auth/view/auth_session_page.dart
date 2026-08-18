@@ -42,19 +42,17 @@ class _AuthSessionPageState
     return BlocListener<
         AuthSessionCubit,
         AuthSessionState>(
+      listenWhen:
+          (previous, current) {
+        return previous.status !=
+                AuthSessionStatus
+                    .authenticated &&
+            current.status ==
+                AuthSessionStatus
+                    .authenticated;
+      },
       listener: (context, state) {
-        if (state.status ==
-            AuthSessionStatus
-                .authenticated) {
-          context.go('/home');
-          return;
-        }
-
-        if (state.status ==
-            AuthSessionStatus
-                .unauthenticated) {
-          context.go('/sign-in');
-        }
+        context.go('/home');
       },
       child: Scaffold(
         body: BlocBuilder<
@@ -62,8 +60,7 @@ class _AuthSessionPageState
             AuthSessionState>(
           builder: (context, state) {
             if (state.status ==
-                AuthSessionStatus
-                    .failure) {
+                AuthSessionStatus.failure) {
               return Center(
                 child: Column(
                   mainAxisSize:
@@ -83,9 +80,8 @@ class _AuthSessionPageState
                                 AuthSessionCubit>()
                             .checkSession();
                       },
-                      child: const Text(
-                        '重试',
-                      ),
+                      child:
+                          const Text('重试'),
                     ),
                   ],
                 ),

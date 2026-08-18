@@ -3,31 +3,57 @@ import '../../../core/api/api_exception.dart';
 import '../../../core/auth/access_token_store.dart';
 import '../model/auth_session.dart';
 
+typedef SessionInvalidatedHandler =
+    void Function();
+
 class AuthRepository {
   AuthRepository({
     required ApiClient apiClient,
-    required AccessTokenStore accessTokenStore,
+    required AccessTokenStore
+        accessTokenStore,
   })  : _apiClient = apiClient,
-        _accessTokenStore = accessTokenStore;
+        _accessTokenStore =
+            accessTokenStore {
+    _apiClient.setUnauthorizedHandler(
+      _refreshAccessToken,
+    );
+  }
 
   final ApiClient _apiClient;
-  final AccessTokenStore _accessTokenStore;
+
+  final AccessTokenStore
+      _accessTokenStore;
+
+  Future<String?>? _refreshFuture;
+
+  SessionInvalidatedHandler?
+      _sessionInvalidatedHandler;
+
+  void setSessionInvalidatedHandler(
+    SessionInvalidatedHandler handler,
+  ) {
+    _sessionInvalidatedHandler =
+        handler;
+  }
 
   Future<AuthUser> register({
     required String username,
     required String email,
     required String password,
   }) async {
-    final response = await _apiClient.postJson(
+    final response =
+        await _apiClient.postJson(
       '/api/auth/register',
       body: {
         'username': username,
         'email': email,
         'password': password,
       },
+      retryOnUnauthorized: false,
     );
 
-    final userData = response['user'];
+    final userData =
+        response['user'];
 
     if (userData is! Map) {
       throw const FormatException(
@@ -55,11 +81,13 @@ class AuthRepository {
     );
   }
 
-  Future<AuthSession?> restoreSession() async {
+  Future<AuthSession?> restoreSession()
+      async {
     await _accessTokenStore.load();
 
     final refreshToken =
-        _accessTokenStore.readRefreshToken();
+        _accessTokenStore
+            .readRefreshToken();
 
     if (refreshToken == null ||
         refreshToken.isEmpty) {
@@ -70,12 +98,14 @@ class AuthRepository {
       return await _requestSession(
         path: '/api/auth/refresh',
         body: {
-          'refreshToken': refreshToken,
+          'refreshToken':
+              refreshToken,
         },
       );
     } on ApiException catch (error) {
       if (error.statusCode == 401) {
-        await _accessTokenStore.clear();
+        await _invalidateSession();
+
         return null;
       }
 
@@ -85,7 +115,8 @@ class AuthRepository {
 
   Future<void> logout() async {
     final refreshToken =
-        _accessTokenStore.readRefreshToken();
+        _accessTokenStore
+            .readRefreshToken();
 
     try {
       if (refreshToken != null &&
@@ -93,13 +124,108 @@ class AuthRepository {
         await _apiClient.postJson(
           '/api/auth/logout',
           body: {
-            'refreshToken': refreshToken,
+            'refreshToken':
+                refreshToken,
           },
+          retryOnUnauthorized:
+              false,
         );
       }
     } finally {
       await _accessTokenStore.clear();
     }
+  }
+
+  Future<String?>
+      _refreshAccessToken() {
+    final runningRefresh =
+        _refreshFuture;
+
+    if (runningRefresh != null) {
+      return runningRefresh;
+    }
+
+    final future =
+        _performRefresh();
+
+    _refreshFuture = future;
+
+    return future.whenComplete(
+      () {
+        if (identical(
+          _refreshFuture,
+          future,
+        )) {
+          _refreshFuture = null;
+        }
+      },
+    );
+  }
+
+  Future<String?>
+      _performRefresh() async {
+    final refreshToken =
+        _accessTokenStore
+            .readRefreshToken();
+
+    if (refreshToken == null ||
+        refreshToken.isEmpty) {
+      await _invalidateSession();
+
+      return null;
+    }
+
+    try {
+      final response =
+          await _apiClient.postJson(
+        '/api/auth/refresh',
+        body: {
+          'refreshToken':
+              refreshToken,
+        },
+        retryOnUnauthorized:
+            false,
+      );
+
+      final accessToken =
+          response['accessToken'];
+
+      final newRefreshToken =
+          response['refreshToken'];
+
+      if (accessToken is! String ||
+          accessToken.isEmpty ||
+          newRefreshToken is! String ||
+          newRefreshToken.isEmpty) {
+        throw const FormatException(
+          '服务器返回的 Token 格式无效',
+        );
+      }
+
+      await _accessTokenStore.write(
+        accessToken: accessToken,
+        refreshToken:
+            newRefreshToken,
+      );
+
+      return accessToken;
+    } on ApiException catch (error) {
+      if (error.statusCode == 401) {
+        await _invalidateSession();
+
+        return null;
+      }
+
+      rethrow;
+    }
+  }
+
+  Future<void> _invalidateSession()
+      async {
+    await _accessTokenStore.clear();
+
+    _sessionInvalidatedHandler
+        ?.call();
   }
 
   Future<AuthSession> _requestSession({
@@ -110,6 +236,8 @@ class AuthRepository {
         await _apiClient.postJson(
       path,
       body: body,
+      retryOnUnauthorized:
+          false,
     );
 
     final accessToken =

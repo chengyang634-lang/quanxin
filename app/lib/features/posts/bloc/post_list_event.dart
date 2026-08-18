@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
-sealed class PostListEvent extends Equatable {
+sealed class PostListEvent
+    extends Equatable {
   const PostListEvent();
 
   @override
@@ -10,4 +11,9 @@ sealed class PostListEvent extends Equatable {
 final class PostListRequested
     extends PostListEvent {
   const PostListRequested();
+}
+
+final class PostLoadMoreRequested
+    extends PostListEvent {
+  const PostLoadMoreRequested();
 }
